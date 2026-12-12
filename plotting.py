@@ -1,5 +1,5 @@
-"""Vẽ kết quả một cấu hình và khảo sát nhiều cấu hình.
-Chỉ dùng số liệu đã đo; không tự sinh, sửa hay làm mượt tỉ lệ lỗi.
+"""Plot a single configuration and sweeps across multiple configurations.
+Use measured results without fabricating, modifying, or smoothing error rates.
 
 Scientific figures from saved per-configuration simulation measurements."""
 from pathlib import Path
@@ -13,7 +13,7 @@ COLORS = {'LDPC':'#17658a','LTE Turbo':'#c36a25','Uncoded':'#6d747b'}
 
 
 def plot_sweep(output, records, payloads, rates, blocks):
-    """Vẽ ma trận BER/BLER cho các tổ hợp payload và rate được khảo sát."""
+    """Plot BER/BLER grids for the evaluated payload and rate combinations."""
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -87,7 +87,7 @@ def plot_sweep(output, records, payloads, rates, blocks):
 
 
 def plot_comparison(output, summaries, *, A=1024, rate=.5):
-    """Vẽ BER bên trái và BLER bên phải theo cấu hình và số mẫu thực tế.
+    """Plot BER on the left and BLER on the right using the actual configuration and sample count.
 
     Render BER and BLER for the actual configuration and sample count."""
     from fractions import Fraction
@@ -133,11 +133,11 @@ def plot_comparison(output, summaries, *, A=1024, rate=.5):
                                     [r['bler_ci95_high'] for r in rows],
                                     where=measured, color=color, alpha=.10, lw=0)
                     if np.any(~measured):
-                        # 0 lỗi quan sát: vẽ cận trên thống kê, không giả BLER > 0.
+                        # Zero observed errors: plot the statistical upper bound, not a positive BLER estimate.
                         ax.scatter(x[~measured], [r['zero_error_upper95'] for r in rows if r['bler'] == 0],
                                    marker='v', facecolors='none', edgecolors=color, s=size, lw=1.3)
                 elif np.any(~measured):
-                    # Trục log không chứa 0; dấu x chỉ đánh dấu BER quan sát bằng 0.
+                    # A log axis cannot show zero; x marks zero observed BER.
                     ax.scatter(x[~measured], np.full(np.count_nonzero(~measured), zero_ber_floor),
                                marker='x', color=color, s=size*.7, lw=1.3)
             limits = ((zero_ber_floor*.53, ber_ceiling) if metric == 'ber' else (bler_floor,1.15))

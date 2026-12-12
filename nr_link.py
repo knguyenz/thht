@@ -1,5 +1,5 @@
-"""Chuỗi mã hóa và giải mã NR LDPC cho một lớp QPSK.
-py3gpp cung cấp các khối phát chuẩn; NMS và rate recovery được cài tại đây.
+"""NR LDPC encoding and decoding chain for one QPSK layer.
+py3gpp supplies standard transmitter blocks; NMS and rate recovery are implemented here.
 
 Inspectable NR LDPC link, one layer QPSK, full buffer, no HARQ combining.
 
@@ -20,7 +20,7 @@ from py3gpp.nrLDPCEncode import _load_basegraph, _lift_basegraph
 
 
 def qpsk_modulate(bits):
-    """Ghép từng cặp bit vào phần thực/ảo của ký hiệu QPSK, chuẩn hóa Es = 1."""
+    """Map each bit pair to the real/imaginary QPSK components, normalized to Es = 1."""
     bits = np.asarray(bits, dtype=float)
     if bits.ndim != 1 or bits.size % 2 or not np.all((bits == 0) | (bits == 1)):
         raise ValueError('QPSK requires an even binary vector')
@@ -28,8 +28,8 @@ def qpsk_modulate(bits):
 
 
 def noise_variance(ebn0_db, rate):
-    """Đổi Eb/N0 (dB) thành phương sai của từng thành phần nhiễu thực.
-    Với QPSK và Es=1: sigma^2 = 1/(2*R*Qm*10^(EbN0/10)), Qm=2.
+    """Convert Eb/N0 (dB) to the variance of each real noise component.
+    For QPSK with Es=1: sigma^2 = 1/(2*R*Qm*10^(EbN0/10)), Qm=2.
 
     Variance per REAL noise component; Es=1, Qm=2, R=payload/transmitted bits."""
     if not 0 < rate <= 1:
@@ -38,7 +38,7 @@ def noise_variance(ebn0_db, rate):
 
 
 def qpsk_llr(symbols, sigma2):
-    """Tạo thông tin mềm: LLR dương nghiêng về bit 0, âm nghiêng về bit 1."""
+    """Compute soft information: positive LLR favors bit 0; negative LLR favors bit 1."""
     if not np.isfinite(sigma2) or sigma2 <= 0:
         raise ValueError('Noise variance must be finite and positive')
     out = np.empty(2*len(symbols))
@@ -48,7 +48,7 @@ def qpsk_llr(symbols, sigma2):
 
 
 def crc_remainder(bits, kind):
-    """Chia đa thức nhị phân để kiểm tra phần dư của chuỗi đã gồm CRC.
+    """Use binary polynomial division to check a sequence that already includes its CRC.
 
     Independent bitwise polynomial division of the COMPLETE CRC codeword."""
     degree, polynomial = {'16': (16, 0x1021), '24A': (24, 0x864CFB),
@@ -64,7 +64,7 @@ def crc_remainder(bits, kind):
 
 @lru_cache(maxsize=32)
 def parity_matrix(bg, z):
-    """Dựng ma trận parity H sau lifting và lưu dạng thưa CSR."""
+    """Construct the lifted parity-check matrix H in sparse CSR format."""
     ils = next(i for i, values in enumerate(getZarray()) if z in values)
     bm = _load_basegraph(ils, bg)
     return _lift_basegraph(bm, z).astype(np.int32).tocsr()
@@ -73,8 +73,8 @@ def parity_matrix(bg, z):
 @njit(cache=True)
 def _decode_nms(channel, rowptr, columns, max_iter, alpha, observe=False,
                 reference=None, payload_mask=None, trace_check=-1):
-    """Giải mã layered normalized min-sum, cập nhật từng hàng của H.
-    reference chỉ đếm lỗi để quan sát; không tham gia sửa bit hay điều kiện dừng."""
+    """Decode using layered normalized min-sum, updating one row of H at a time.
+    reference only measures diagnostic errors; it never affects updates or stopping."""
     beliefs = channel.copy()
     messages = np.zeros(len(columns))
     history = np.zeros(max_iter+1, dtype=np.int64)
@@ -98,7 +98,7 @@ def _decode_nms(channel, rowptr, columns, max_iter, alpha, observe=False,
             first, second, minimum_edge = 1e100, 1e100, -1
             total_sign = 1
             for edge in range(start, end):
-                # q = L - r_cũ: bỏ đóng góp cũ của chính check node này.
+                # q = L - r_old: remove this check node's previous contribution.
                 value = beliefs[columns[edge]] - messages[edge]
                 magnitude = abs(value)
                 if value < 0:
@@ -111,7 +111,7 @@ def _decode_nms(channel, rowptr, columns, max_iter, alpha, observe=False,
                 variable = columns[edge]
                 value = beliefs[variable] - messages[edge]
                 sign = -1 if value < 0 else 1
-                # Bỏ cạnh đang xét: dùng min thứ hai nếu cạnh giữ min thứ nhất.
+                # Exclude this edge: use the second minimum if this edge holds the first.
                 magnitude = second if edge == minimum_edge else first
                 message = alpha * total_sign * sign * magnitude
                 if row == trace_check:
@@ -121,7 +121,7 @@ def _decode_nms(channel, rowptr, columns, max_iter, alpha, observe=False,
                     updates[iteration-1, slot, 2] = value
                     updates[iteration-1, slot, 3] = message
                     updates[iteration-1, slot, 4] = value + message
-                beliefs[variable] = value + message  # L_mới = q + r_mới (layered).
+                beliefs[variable] = value + message  # L_new = q + r_new (layered update).
                 messages[edge] = message
         next_hard = beliefs < 0
         if observe:
@@ -144,7 +144,7 @@ def _decode_nms(channel, rowptr, columns, max_iter, alpha, observe=False,
 
 @dataclass
 class Frame:
-    """Dữ liệu phát và các vector trung gian để kiểm chứng chu trình."""
+    """Transmitted data and intermediate vectors for validating the processing chain."""
     payload: np.ndarray
     transport: np.ndarray
     codeblocks: np.ndarray
@@ -156,7 +156,7 @@ class Frame:
 
 @dataclass
 class DecodeResult:
-    """Payload khôi phục, CRC, lịch sử syndrome và thông tin quan sát."""
+    """Recovered payload, CRC results, syndrome history, and diagnostic observations."""
     payload: np.ndarray
     codeblocks: np.ndarray
     recovered_llr: np.ndarray
@@ -169,7 +169,7 @@ class DecodeResult:
 
 
 class NRLink:
-    """Gói các bước NR theo cấu hình payload A, rate, RV và giới hạn vòng lặp."""
+    """Configure the NR chain using payload A, rate, RV, and the iteration limit."""
     def __init__(self, A=10000, rate=449/1024, rv=0, max_iter=20, alpha=.75):
         if not isinstance(A, int) or A < 640:
             raise ValueError('A must be an integer >= 640 for the py3gpp encoder')
@@ -203,7 +203,7 @@ class NRLink:
                              decoder='custom layered normalized min-sum')
 
     def encode(self, payload):
-        """Payload -> TB CRC -> phân đoạn/CB CRC -> LDPC -> rate matching."""
+        """Payload -> TB CRC -> segmentation/CB CRC -> LDPC -> rate matching."""
         raw = np.asarray(payload)
         if raw.shape != (self.A,) or not np.all((raw == 0) | (raw == 1)):
             raise ValueError(f'Expected {self.A} binary payload bits')
@@ -223,7 +223,7 @@ class NRLink:
         return Frame(payload, transport, blocks, punctured, full, tx, syndromes)
 
     def recover(self, llr):
-        """Đưa LLR về vị trí mã mẹ và cộng mọi quan sát của các bit lặp."""
+        """Restore mother-code LLR positions and accumulate every repeated observation."""
         llr = np.asarray(llr, dtype=float)
         if llr.shape != (self.G,) or not np.all(np.isfinite(llr)):
             raise ValueError(f'Expected {self.G} finite LLR values')
@@ -232,13 +232,13 @@ class NRLink:
         offset = 0
         for r, ids in enumerate(self.indices):
             np.add.at(recovered[:,r], ids, llr[offset:offset+len(ids)])
-            # Filler biết chắc là 0: LLR dương lớn; bit bị puncture có LLR = 0.
+            # Known-zero filler uses a large positive LLR; punctured bits have LLR = 0.
             recovered[K-F-2*z:K-2*z, r] = 1000.0
             offset += len(ids)
         return recovered
 
     def decode(self, llr, *, observe=False, reference_payload=None, trace_check=None):
-        """Rate recovery -> giải mã từng code block -> ghép lại -> kiểm tra CRC.
+        """Rate recovery -> decode each code block -> reassemble -> verify CRC.
 
         Reference bits are diagnostic only; never supplied to message updates/stopping.
 

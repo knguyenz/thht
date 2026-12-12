@@ -7,7 +7,7 @@ if not exist ".venv\Scripts\python.exe" (
 )
 ".venv\Scripts\python.exe" -m pip install -r requirements-lock.txt
 if errorlevel 1 goto failure
-echo Setup complete. Run CHAY_DEMO1.cmd or CHAY_DEMO2.cmd.
+echo Setup complete. Run RUN_DEMO1.cmd or RUN_DEMO2.cmd.
 pause
 exit /b 0
 :failure

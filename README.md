@@ -13,15 +13,15 @@ Python link-level simulation of NR LDPC, LTE Turbo, and uncoded QPSK over AWGN. 
 | `demo2_walkthrough.py` | Present captured Demo 2 state in English |
 | `plotting.py` | Draw BER/BLER for one configuration or a payload/rate sweep |
 
-The modules include Vietnamese comments explaining the key calculations. Payload, code rate, SNR points, and block count remain configurable; plots use the actual run configuration.
+The modules include English comments explaining the key calculations. Payload, code rate, SNR points, and block count remain configurable; plots use the actual run configuration.
 
 ## Setup
 
-Install **Python 3.12**, then double-click `CAI_DAT.cmd` to create a virtual environment and install the pinned dependencies. Internet access is needed for installation.
+Install **Python 3.12**, then double-click `SETUP.cmd` to create a virtual environment and install the pinned dependencies. Internet access is needed for installation.
 
 ## Demo 1: coding performance
 
-Double-click `CHAY_DEMO1.cmd`.
+Double-click `RUN_DEMO1.cmd`.
 
 - Payload: 2,048 bits; coded effective payload rate: 1/2.
 - Eb/N0: 0 to 2 dB in 0.25 dB steps; 200 blocks per point.
@@ -32,7 +32,7 @@ The first run includes Numba compilation. Run the experiment before a presentati
 
 ## Demo 2: detailed NR processing
 
-Double-click `CHAY_DEMO2.cmd`, then press Enter to advance through the English walkthrough. The demo follows a 10,000-bit payload through CRC, segmentation, LDPC encoding, rate matching, QPSK, AWGN, rate recovery, and layered normalized min-sum decoding.
+Double-click `RUN_DEMO2.cmd`, then press Enter to advance through the English walkthrough. The demo follows a 10,000-bit payload through CRC, segmentation, LDPC encoding, rate matching, QPSK, AWGN, rate recovery, and layered normalized min-sum decoding.
 
 For a fast run without Enter prompts:
 
@@ -52,7 +52,7 @@ For the low-SNR example:
 .\.venv\Scripts\python.exe run_demo.py demo1 --payloads 1024 2048 4096 --rates 1/3 1/2 2/3 --blocks 200 --output results/sweep
 ```
 
-See **HUONG_DAN.txt** for Vietnamese instructions and the meaning of zero-error markers. BER/BLER plotting is called automatically by `experiments.py` through `plotting.py` and follows the actual payload, rate, SNR points, and number of blocks. Decoding times remain available in the CSV summary.
+See **USAGE.txt** for detailed instructions and the meaning of zero-error markers. BER/BLER plotting is called automatically by `experiments.py` through `plotting.py` and follows the actual payload, rate, SNR points, and number of blocks. Decoding times remain available in the CSV summary.
 
 ## Scope
 

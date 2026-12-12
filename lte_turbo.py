@@ -1,5 +1,5 @@
-"""Mã Turbo LTE làm nhánh đối chiếu của Demo 1.
-Gồm hai bộ mã thành phần, bộ đan xen QPP và giải mã lặp max-log-MAP.
+"""LTE Turbo coding baseline for Demo 1.
+Includes two constituent encoders, QPP interleaving, and iterative max-log-MAP decoding.
 
 LTE turbo code-block baseline for Demo 1 (TS 36.212 §§5.1.3.2, 5.1.4.1)."""
 
@@ -27,7 +27,7 @@ _SUBBLOCK_COLUMNS = np.array(
 
 
 def _build_trellis():
-    """Dựng chuyển trạng thái và parity cho bộ mã tích chập đệ quy 8 trạng thái.
+    """Build transitions and parity for the eight-state recursive convolutional encoder.
 
     The states store delayed recursive bits D, D² and D³, from MSB to LSB."""
     next_state = np.empty((8, 2), dtype=np.int64)
@@ -52,7 +52,7 @@ _PARITY_SIGN = 1.0 - 2.0 * _PARITY_BIT
 
 @njit(cache=True)
 def _encode_constituent(bits):
-    """Sinh parity và các bit đuôi để đưa bộ mã thành phần về trạng thái 0."""
+    """Generate parity and tail bits to return the constituent encoder to state zero."""
     parity = np.empty(bits.size, dtype=np.uint8)
     tail = np.empty(2 * _TAIL_STEPS, dtype=np.uint8)
     state = 0
@@ -69,7 +69,7 @@ def _encode_constituent(bits):
 
 
 def _rate_matching_indices(A=_BLOCK_BITS, E=_TRANSMITTED_BITS):
-    """Tạo thứ tự chọn bit của circular buffer RV0; bỏ các vị trí đệm NULL.
+    """Build the RV0 circular-buffer selection order, skipping NULL padding positions.
 
     Return flattened mother-code indices in full-buffer RV0 transmit order."""
     columns = _SUBBLOCK_COLUMNS.size
@@ -98,7 +98,7 @@ def _rate_matching_indices(A=_BLOCK_BITS, E=_TRANSMITTED_BITS):
 
 @njit(cache=True)
 def _max_log_map(systematic_llr, parity_llr, apriori_llr):
-    """Tính LLR hậu nghiệm từ metric đi xuôi alpha và đi ngược beta.
+    """Compute posterior LLRs from forward alpha and backward beta metrics.
 
     Return posterior log(P(0)/P(1)) for one zero-terminated constituent."""
     size = systematic_llr.size
@@ -144,7 +144,7 @@ def _max_log_map(systematic_llr, parity_llr, apriori_llr):
 
 
 class LTETurbo:
-    """Một code block Turbo với payload thuộc các độ dài đã kiểm chứng.
+    """One Turbo code block using a verified payload length.
 
     One LTE Turbo block, full-buffer RV0, selected QPP lengths and payload rate."""
 
@@ -202,7 +202,7 @@ class LTETurbo:
         return streams
 
     def encode(self, payload: np.ndarray) -> np.ndarray:
-        """Mã hóa hai nhánh, ghép bit đuôi rồi chọn đúng E bit cần truyền.
+        """Encode both branches, append tail bits, then select E transmitted bits.
 
         Encode A binary values and return E rate-matched bits."""
         bits = np.asarray(payload)
@@ -212,7 +212,7 @@ class LTETurbo:
         return streams.ravel()[self._tx_indices]
 
     def decode(self, llr: np.ndarray) -> tuple[np.ndarray, int]:
-        """Khôi phục LLR mã mẹ rồi trao đổi thông tin ngoại lai qua các vòng lặp.
+        """Recover mother-code LLRs and exchange extrinsic information across iterations.
 
         Decode real LLRs (positive favors zero) and return bits and iteration count."""
         if np.iscomplexobj(llr):

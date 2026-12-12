@@ -1,5 +1,5 @@
-"""Điều phối thí nghiệm, kênh AWGN, thống kê BER/BLER và lưu dữ liệu.
-Thuật toán mã nằm trong nr_link/lte_turbo; hình được vẽ bởi plotting.
+"""Coordinate experiments, the AWGN channel, BER/BLER statistics, and data export.
+Coding algorithms reside in nr_link/lte_turbo; plotting renders the figures.
 
 Reproducible experiments. Raw per-frame measurements precede every plot."""
 import csv
@@ -29,7 +29,7 @@ _FRAME_FIELDS = {
 
 
 def write_json(path, value):
-    """Ghi qua tệp tạm rồi thay thế để tránh để lại JSON chưa hoàn chỉnh."""
+    """Write to a temporary file, then replace the destination to avoid partial JSON."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix+'.tmp')
@@ -50,7 +50,7 @@ def write_csv(path, rows, fieldnames=None):
 
 
 def manifest():
-    """Lưu phiên bản thư viện và hash mã nguồn để kiểm tra khả năng tái lập."""
+    """Record dependency versions and source hashes for reproducibility checks."""
     root = Path(__file__).parent
     return dict(timestamp_utc=datetime.now(timezone.utc).isoformat(), python=sys.version,
                 platform=platform.platform(), processor=platform.processor(),
@@ -61,8 +61,8 @@ def manifest():
 
 
 def channel(bits, ebn0, rate, standard_noise):
-    """Bit phát -> QPSK -> nhiễu Gaussian -> LLR cho bộ giải mã.
-    standard_noise được dùng chung giữa các nhánh; biên độ nhiễu phụ thuộc rate."""
+    """Transmit bits -> QPSK -> Gaussian noise -> decoder LLRs.
+    Branches share standard_noise samples; noise amplitude depends on the rate."""
     sigma2 = noise_variance(ebn0, rate)
     symbols = qpsk_modulate(bits)
     noise = standard_noise[:len(symbols)]
@@ -82,7 +82,7 @@ def _case_summary(frame, result, llr, sigma2):
 
 
 def demo2(output, ebn0=2., seed=20261126, plot=True, *, trace_check=None, presenter=None):
-    """Theo dõi một payload qua chuỗi NR, gồm ca không nhiễu và ca có nhiễu."""
+    """Trace one payload through the NR chain in noiseless and noisy cases."""
     from demo2_walkthrough import (Presenter, encoder_events, channel_event, recovery_event,
                                    decoding_event, decoder_detail, final_event)
     try:
@@ -181,8 +181,8 @@ def demo2(output, ebn0=2., seed=20261126, plot=True, *, trace_check=None, presen
 
 
 def block_statistics(records, A):
-    """BER = tổng bit sai/(số block*A); BLER = số block có lỗi/số block.
-    Không có lỗi quan sát vẫn phải báo cận trên thống kê."""
+    """BER = total bit errors/(blocks*A); BLER = erroneous blocks/total blocks.
+    Report a statistical upper bound when no errors are observed."""
     n = len(records)
     errors = sum(int(x['bit_errors']) > 0 for x in records)
     low = float(beta.ppf(.025, errors, n-errors+1)) if errors else 0.
@@ -221,8 +221,8 @@ def _read_demo1_frames(path, ebn0_values, max_blocks):
 
 def demo1(output, ebn0_values=DEFAULT_EBN0, max_blocks=100, min_errors=30,
           seed=20261126, resume=False, *, payload_bits=1024, rate=.5):
-    """So sánh LDPC, Turbo và Uncoded bằng dữ liệu và seed tương ứng.
-    Payload, rate, dải Eb/N0 và số block lấy từ tham số; không khóa theo slide."""
+    """Compare LDPC, Turbo, and uncoded transmission using paired data and seeds.
+    Payload, rate, Eb/N0 points, and block count follow the supplied parameters."""
     from lte_turbo import LTETurbo
 
     try:
@@ -343,7 +343,7 @@ def demo1(output, ebn0_values=DEFAULT_EBN0, max_blocks=100, min_errors=30,
 def demo1_sweep(output, payloads=(1024,2048,4096), rates=(1/3,.5,2/3),
                 ebn0_values=DEFAULT_EBN0, max_blocks=200, min_errors=30,
                 seed=20261126, resume=False):
-    """Chạy mọi tổ hợp payload/rate, giữ checkpoint riêng cho từng cấu hình.
+    """Run every payload/rate combination with a separate checkpoint per configuration.
 
     Run the Cartesian product, retaining independent checkpoints per case."""
     from fractions import Fraction

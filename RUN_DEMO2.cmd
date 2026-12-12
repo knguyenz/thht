@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 chcp 65001 >nul
 if not exist ".venv\Scripts\python.exe" (
-    echo Run CAI_DAT.cmd first.
+    echo Run SETUP.cmd first.
     pause
     exit /b 1
 )

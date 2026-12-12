@@ -1,5 +1,5 @@
-"""Tạo log trình diễn Demo 2 từ trạng thái thực tế của chương trình.
-Module này chỉ đọc dữ liệu để giải thích, không sửa kết quả giải mã.
+"""Create the Demo 2 walkthrough from actual program state.
+This module reads state for explanation and never changes decoding results.
 
 Human-readable, bounded presentation of actual demo 2 state.
 
@@ -27,7 +27,7 @@ def preview(values, limit=16):
 
 
 class Presenter:
-    """In mỗi bước theo đầu vào, thao tác, đầu ra và kiểm tra; tùy chọn dừng Enter."""
+    """Present inputs, operations, outputs, and checks, with optional Enter pauses."""
     def __init__(self, *, step=False, stream=None, read_input=None):
         self.step = step
         self.stream = stream
@@ -77,7 +77,7 @@ def event(number, title, inputs, operation, outputs, checks):
 
 
 def encoder_events(link, frame):
-    """Tạo các bước giải thích phía phát từ vector và metadata thực tế."""
+    """Build transmitter explanations from actual vectors and metadata."""
     m = link.metadata
     A, B, C, K, F, z, cbz = (m[k] for k in ('A', 'B', 'C', 'K', 'F', 'Zc', 'CBZ'))
     tb_crc = frame.transport[-m['L']:]
@@ -199,7 +199,7 @@ def decoding_event(link, result):
 
 
 def decoder_detail(result):
-    """Giải thích số cụ thể của một hàng H trong lần cập nhật NMS đã ghi nhận."""
+    """Explain the recorded numerical NMS update for one row of H."""
     def display(p):
         p.line('\nPayload errors* are simulation observations only; never used for decoding or stopping.')
         p.line('Changed bits: counted over the entire full CB codeword; row/bit indices are zero-based.')
