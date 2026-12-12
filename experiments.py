@@ -1,4 +1,7 @@
-"""Reproducible experiments. Raw per-frame measurements precede every plot."""
+"""Điều phối thí nghiệm, kênh AWGN, thống kê BER/BLER và lưu dữ liệu.
+Thuật toán mã nằm trong nr_link/lte_turbo; hình được vẽ bởi plotting.
+
+Reproducible experiments. Raw per-frame measurements precede every plot."""
 import csv
 import hashlib
 import json
@@ -13,6 +16,7 @@ from time import perf_counter
 import numpy as np
 from scipy.stats import beta
 from nr_link import NRLink, noise_variance, qpsk_modulate, qpsk_llr
+from plotting import plot_comparison, plot_sweep
 
 
 _DEMO1_SCHEMES = ("LDPC", "LTE Turbo", "Uncoded")
@@ -25,6 +29,7 @@ _FRAME_FIELDS = {
 
 
 def write_json(path, value):
+    """Ghi qua tệp tạm rồi thay thế để tránh để lại JSON chưa hoàn chỉnh."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix+'.tmp')
@@ -45,6 +50,7 @@ def write_csv(path, rows, fieldnames=None):
 
 
 def manifest():
+    """Lưu phiên bản thư viện và hash mã nguồn để kiểm tra khả năng tái lập."""
     root = Path(__file__).parent
     return dict(timestamp_utc=datetime.now(timezone.utc).isoformat(), python=sys.version,
                 platform=platform.platform(), processor=platform.processor(),
@@ -55,6 +61,8 @@ def manifest():
 
 
 def channel(bits, ebn0, rate, standard_noise):
+    """Bit phát -> QPSK -> nhiễu Gaussian -> LLR cho bộ giải mã.
+    standard_noise được dùng chung giữa các nhánh; biên độ nhiễu phụ thuộc rate."""
     sigma2 = noise_variance(ebn0, rate)
     symbols = qpsk_modulate(bits)
     noise = standard_noise[:len(symbols)]
@@ -74,6 +82,7 @@ def _case_summary(frame, result, llr, sigma2):
 
 
 def demo2(output, ebn0=2., seed=20261126, plot=True, *, trace_check=None, presenter=None):
+    """Theo dõi một payload qua chuỗi NR, gồm ca không nhiễu và ca có nhiễu."""
     from demo2_walkthrough import (Presenter, encoder_events, channel_event, recovery_event,
                                    decoding_event, decoder_detail, final_event)
     try:
@@ -172,6 +181,8 @@ def demo2(output, ebn0=2., seed=20261126, plot=True, *, trace_check=None, presen
 
 
 def block_statistics(records, A):
+    """BER = tổng bit sai/(số block*A); BLER = số block có lỗi/số block.
+    Không có lỗi quan sát vẫn phải báo cận trên thống kê."""
     n = len(records)
     errors = sum(int(x['bit_errors']) > 0 for x in records)
     low = float(beta.ppf(.025, errors, n-errors+1)) if errors else 0.
@@ -210,6 +221,8 @@ def _read_demo1_frames(path, ebn0_values, max_blocks):
 
 def demo1(output, ebn0_values=DEFAULT_EBN0, max_blocks=100, min_errors=30,
           seed=20261126, resume=False, *, payload_bits=1024, rate=.5):
+    """So sánh LDPC, Turbo và Uncoded bằng dữ liệu và seed tương ứng.
+    Payload, rate, dải Eb/N0 và số block lấy từ tham số; không khóa theo slide."""
     from lte_turbo import LTETurbo
 
     try:
@@ -264,6 +277,8 @@ def demo1(output, ebn0_values=DEFAULT_EBN0, max_blocks=100, min_errors=30,
         output.mkdir(parents=True, exist_ok=True)
         (output/'demo1_summary.csv').unlink(missing_ok=True)
         (output/'demo1_pilot.png').unlink(missing_ok=True)
+        (output/'demo1_BER_BLER.png').unlink(missing_ok=True)
+        (output/'demo1_BER_BLER.svg').unlink(missing_ok=True)
         raw = []
         # Replace the old raw data before publishing the new run's provenance.
         write_csv(raw_path, raw, _FRAME_FIELDS)
@@ -325,41 +340,12 @@ def demo1(output, ebn0_values=DEFAULT_EBN0, max_blocks=100, min_errors=30,
     return summaries
 
 
-def plot_comparison(output, summaries, *, A=1024, rate=.5):
-    import matplotlib
-    matplotlib.use('Agg')
-    import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(1,2,figsize=(12,4.8))
-    colors = {'LDPC':'#175777','LTE Turbo':'#bb5c22','Uncoded':'#74787d'}
-    for name, color in colors.items():
-        rows = [r for r in summaries if r['scheme']==name]
-        measured = [r for r in rows if r['block_errors']]
-        if measured:
-            x = np.array([r['ebn0_db'] for r in measured])
-            y = np.array([r['bler'] for r in measured])
-            axes[0].errorbar(x,y,yerr=[y-[r['bler_ci95_low'] for r in measured],
-                np.array([r['bler_ci95_high'] for r in measured])-y],fmt='o-',capsize=3,color=color,label=name)
-        zeros = [r for r in rows if not r['block_errors']]
-        if zeros:
-            axes[0].scatter([r['ebn0_db'] for r in zeros],[r['zero_error_upper95'] for r in zeros],
-                             marker='v',facecolors='none',edgecolors=color,label=name+' zero errors: upper95')
-        axes[1].plot([r['ebn0_db'] for r in rows],[1000*r['mean_decode_seconds'] for r in rows],
-                     'o-',color=color,label=name)
-    axes[0].set(yscale='log',xlabel='Eb/N0 (dB), per payload bit',ylabel='Payload BLER',ylim=(.001,1.2))
-    axes[1].set(yscale='log',xlabel='Eb/N0 (dB)',ylabel='Mean warm decoding time (ms / block)')
-    for ax in axes:
-        ax.grid(alpha=.25,which='both')
-        ax.legend(fontsize=8)
-    fig.suptitle(f'PILOT ONLY | A={A} | QPSK + AWGN | coded target R={rate:.6g} | 95% binomial intervals')
-    fig.tight_layout()
-    fig.savefig(Path(output)/'demo1_pilot.png',dpi=170)
-    plt.close(fig)
-
-
 def demo1_sweep(output, payloads=(1024,2048,4096), rates=(1/3,.5,2/3),
                 ebn0_values=DEFAULT_EBN0, max_blocks=200, min_errors=30,
                 seed=20261126, resume=False):
-    """Run the Cartesian product, retaining independent checkpoints per case."""
+    """Chạy mọi tổ hợp payload/rate, giữ checkpoint riêng cho từng cấu hình.
+
+    Run the Cartesian product, retaining independent checkpoints per case."""
     from fractions import Fraction
     from lte_turbo import LTETurbo
     payloads, rates, ebn0_values = list(payloads), list(rates), list(ebn0_values)
@@ -406,6 +392,5 @@ def demo1_sweep(output, payloads=(1024,2048,4096), rates=(1/3,.5,2/3),
                          resume=resume and case.exists(),payload_bits=A,rate=rate)
             combined.extend(dict(payload_bits=A,target_rate=rate,**row) for row in rows)
             write_csv(output/'demo1_sweep_summary.csv',combined)
-    from sweep_figures import plot_sweep
     plot_sweep(output,combined,payloads,rates,max_blocks)
     return combined

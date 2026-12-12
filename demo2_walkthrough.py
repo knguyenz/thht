@@ -1,4 +1,7 @@
-"""Human-readable, bounded presentation of actual demo 2 state.
+"""Tạo log trình diễn Demo 2 từ trạng thái thực tế của chương trình.
+Module này chỉ đọc dữ liệu để giải thích, không sửa kết quả giải mã.
+
+Human-readable, bounded presentation of actual demo 2 state.
 
 The presenter only reads captured state. It never updates beliefs or decides
 whether decoding stops. Full numerical arrays belong in NPZ, not the terminal.
@@ -24,6 +27,7 @@ def preview(values, limit=16):
 
 
 class Presenter:
+    """In mỗi bước theo đầu vào, thao tác, đầu ra và kiểm tra; tùy chọn dừng Enter."""
     def __init__(self, *, step=False, stream=None, read_input=None):
         self.step = step
         self.stream = stream
@@ -73,6 +77,7 @@ def event(number, title, inputs, operation, outputs, checks):
 
 
 def encoder_events(link, frame):
+    """Tạo các bước giải thích phía phát từ vector và metadata thực tế."""
     m = link.metadata
     A, B, C, K, F, z, cbz = (m[k] for k in ('A', 'B', 'C', 'K', 'F', 'Zc', 'CBZ'))
     tb_crc = frame.transport[-m['L']:]
@@ -194,6 +199,7 @@ def decoding_event(link, result):
 
 
 def decoder_detail(result):
+    """Giải thích số cụ thể của một hàng H trong lần cập nhật NMS đã ghi nhận."""
     def display(p):
         p.line('\nPayload errors* are simulation observations only; never used for decoding or stopping.')
         p.line('Changed bits: counted over the entire full CB codeword; row/bit indices are zero-based.')

@@ -1,4 +1,7 @@
-"""LTE turbo code-block baseline for Demo 1 (TS 36.212 §§5.1.3.2, 5.1.4.1)."""
+"""Mã Turbo LTE làm nhánh đối chiếu của Demo 1.
+Gồm hai bộ mã thành phần, bộ đan xen QPP và giải mã lặp max-log-MAP.
+
+LTE turbo code-block baseline for Demo 1 (TS 36.212 §§5.1.3.2, 5.1.4.1)."""
 
 import numpy as np
 from numba import njit
@@ -24,7 +27,9 @@ _SUBBLOCK_COLUMNS = np.array(
 
 
 def _build_trellis():
-    """The states store delayed recursive bits D, D² and D³, from MSB to LSB."""
+    """Dựng chuyển trạng thái và parity cho bộ mã tích chập đệ quy 8 trạng thái.
+
+    The states store delayed recursive bits D, D² and D³, from MSB to LSB."""
     next_state = np.empty((8, 2), dtype=np.int64)
     parity = np.empty((8, 2), dtype=np.uint8)
     tail_input = np.empty(8, dtype=np.uint8)
@@ -47,6 +52,7 @@ _PARITY_SIGN = 1.0 - 2.0 * _PARITY_BIT
 
 @njit(cache=True)
 def _encode_constituent(bits):
+    """Sinh parity và các bit đuôi để đưa bộ mã thành phần về trạng thái 0."""
     parity = np.empty(bits.size, dtype=np.uint8)
     tail = np.empty(2 * _TAIL_STEPS, dtype=np.uint8)
     state = 0
@@ -63,7 +69,9 @@ def _encode_constituent(bits):
 
 
 def _rate_matching_indices(A=_BLOCK_BITS, E=_TRANSMITTED_BITS):
-    """Return flattened mother-code indices in full-buffer RV0 transmit order."""
+    """Tạo thứ tự chọn bit của circular buffer RV0; bỏ các vị trí đệm NULL.
+
+    Return flattened mother-code indices in full-buffer RV0 transmit order."""
     columns = _SUBBLOCK_COLUMNS.size
     stream_length = A + 4
     rows = (stream_length + columns - 1) // columns
@@ -90,7 +98,9 @@ def _rate_matching_indices(A=_BLOCK_BITS, E=_TRANSMITTED_BITS):
 
 @njit(cache=True)
 def _max_log_map(systematic_llr, parity_llr, apriori_llr):
-    """Return posterior log(P(0)/P(1)) for one zero-terminated constituent."""
+    """Tính LLR hậu nghiệm từ metric đi xuôi alpha và đi ngược beta.
+
+    Return posterior log(P(0)/P(1)) for one zero-terminated constituent."""
     size = systematic_llr.size
     systematic_metric = 0.5 * (systematic_llr + apriori_llr)
     parity_metric = 0.5 * parity_llr
@@ -134,7 +144,9 @@ def _max_log_map(systematic_llr, parity_llr, apriori_llr):
 
 
 class LTETurbo:
-    """One LTE Turbo block, full-buffer RV0, selected QPP lengths and payload rate."""
+    """Một code block Turbo với payload thuộc các độ dài đã kiểm chứng.
+
+    One LTE Turbo block, full-buffer RV0, selected QPP lengths and payload rate."""
 
     def __init__(self, A: int = _BLOCK_BITS, iterations: int = 6, *, rate: float = .5):
         try:
@@ -190,7 +202,9 @@ class LTETurbo:
         return streams
 
     def encode(self, payload: np.ndarray) -> np.ndarray:
-        """Encode A binary values and return E rate-matched bits."""
+        """Mã hóa hai nhánh, ghép bit đuôi rồi chọn đúng E bit cần truyền.
+
+        Encode A binary values and return E rate-matched bits."""
         bits = np.asarray(payload)
         if bits.shape != (self.A,) or not np.all((bits == 0) | (bits == 1)):
             raise ValueError(f'payload must contain {self.A} binary values')
@@ -198,7 +212,9 @@ class LTETurbo:
         return streams.ravel()[self._tx_indices]
 
     def decode(self, llr: np.ndarray) -> tuple[np.ndarray, int]:
-        """Decode real LLRs (positive favors zero) and return bits and iteration count."""
+        """Khôi phục LLR mã mẹ rồi trao đổi thông tin ngoại lai qua các vòng lặp.
+
+        Decode real LLRs (positive favors zero) and return bits and iteration count."""
         if np.iscomplexobj(llr):
             raise ValueError(f'llr must contain {self.E} finite real values')
         received = np.asarray(llr, dtype=np.float64)

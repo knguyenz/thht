@@ -1,4 +1,6 @@
-"""CLI: python run_demo.py all --output results/pilot"""
+"""Điểm vào chương trình: đọc tham số dòng lệnh và chọn Demo 1 hoặc Demo 2.
+
+CLI: python run_demo.py all --output results/pilot"""
 import argparse
 import sys
 from pathlib import Path
@@ -7,6 +9,7 @@ from experiments import demo1, demo2, demo1_sweep, DEFAULT_EBN0
 
 
 def parse_rate(value):
+    """Đọc code rate dạng phân số (1/2) hoặc số thập phân (0.5)."""
     try:
         rate = float(Fraction(value))
     except (ValueError, ZeroDivisionError, OverflowError) as exc:
@@ -17,6 +20,7 @@ def parse_rate(value):
 
 
 def main():
+    """Kiểm tra tham số rồi gọi module experiments; không chứa thuật toán mã hóa."""
     parser = argparse.ArgumentParser(description='LDPC 5G NR link demo; no MATLAB, USRP or GNU Radio')
     parser.add_argument('demo', choices=['demo1','demo2','all'], nargs='?',default='all')
     parser.add_argument('--output',type=Path,default=Path('results/pilot'))

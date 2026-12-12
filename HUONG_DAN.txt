@@ -2,7 +2,7 @@
 
 Chỉ giữ mã cần chạy, thư viện phụ thuộc và hướng dẫn. Không kèm môi trường
 .venv, cache, kết quả cũ, test, báo cáo, ảnh hoặc tài liệu trùng lặp.
-Lõi mã hóa, giải mã, kênh và mô phỏng giữ nguyên bản đã kiểm chứng.
+Thuật toán mã hóa/giải mã giữ nguyên; module vẽ dùng chung cho mọi cấu hình.
 
 1. CÀI ĐẶT MỘT LẦN
 Giải nén ZIP trước. Cài Python 3.12, sau đó nhấp CAI_DAT.cmd.
@@ -14,17 +14,15 @@ Nhấp CHAY_DEMO1.cmd và chờ đến khi hoàn tất.
 A = 2048 bit, coded R = 1/2, Eb/N0 = 0 đến 2 dB, bước 0.25 dB,
 200 block mỗi điểm, seed = 20261126. Uncoded dùng R = 1.
 Script tự vẽ BER bên trái và BLER bên phải sau khi mô phỏng xong.
-Hình cần mở: results\demo1\slide11_BER_BLER.png
+Hình cần mở: results\demo1\demo1_BER_BLER.png
 Số liệu: results\demo1\demo1_summary.csv
-Hình demo1_pilot.png là BLER và thời gian, không phải hình BER–BLER.
+Demo 1 tự gọi plotting.py; không cần chạy script vẽ riêng.
+Thời gian giải mã vẫn được lưu trong CSV.
 Lần đầu Numba cần biên dịch nên chạy chậm hơn. Chạy trước buổi báo cáo.
 
-Nếu cần vẽ lại từ CSV đã chạy xong, mở PowerShell trong thư mục này:
-.\.venv\Scripts\python.exe plot_slide11.py
-Công cụ vẽ này dành cho cấu hình slide 11: A=2048, R=1/2, đủ 9 điểm,
-200 block/điểm; không dùng cho CSV thử nhanh 10 block hoặc cấu hình khác.
-CSV phải có demo1_config.json ở cùng thư mục. Có thể chỉ định đường dẫn:
-.\.venv\Scripts\python.exe plot_slide11.py --source results/demo1/demo1_summary.csv
+Khi chạy run_demo.py demo1 bằng dòng lệnh, chương trình cũng tự xuất hình
+BER–BLER. Tiêu đề, số mẫu và các dấu không lỗi theo cấu hình thực tế,
+không bị giới hạn ở 2048 bit hoặc 200 block.
 
 3. DEMO 2 — CHU TRÌNH NR LDPC, NHẤN ENTER QUA TỪNG BƯỚC
 Nhấp CHAY_DEMO2.cmd. Payload 10000 bit, Eb/N0 = 2 dB.
@@ -56,8 +54,7 @@ experiments.py           Thí nghiệm, thống kê và xuất kết quả.
 nr_link.py               Chuỗi NR LDPC và bộ giải mã layered NMS.
 lte_turbo.py             Mã Turbo làm đường cơ sở so sánh.
 demo2_walkthrough.py     Log trình diễn tiếng Anh cho Demo 2.
-sweep_figures.py         Vẽ kết quả khảo sát nhiều cấu hình.
-plot_slide11.py          Vẽ BER–BLER cho cấu hình slide 11.
+plotting.py              Vẽ BER–BLER một cấu hình hoặc toàn bộ khảo sát.
 requirements-lock.txt   Khóa phiên bản thư viện cần lúc chạy.
 CAI_DAT.cmd              Cài môi trường.
 CHAY_DEMO1.cmd           Chạy Demo 1 và vẽ hình giống slide 11.
