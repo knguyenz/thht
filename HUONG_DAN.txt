@@ -1,0 +1,68 @@
+﻿LDPC 5G NR — BẢN CODE GỌN, NGÀY 12/12/2026
+
+Chỉ giữ mã cần chạy, thư viện phụ thuộc và hướng dẫn. Không kèm môi trường
+.venv, cache, kết quả cũ, test, báo cáo, ảnh hoặc tài liệu trùng lặp.
+Lõi mã hóa, giải mã, kênh và mô phỏng giữ nguyên bản đã kiểm chứng.
+
+1. CÀI ĐẶT MỘT LẦN
+Giải nén ZIP trước. Cài Python 3.12, sau đó nhấp CAI_DAT.cmd.
+Cần Internet khi cài thư viện. Sau khi cài xong, chạy mô phỏng không cần mạng.
+Không dùng MATLAB, GNU Radio hay USRP.
+
+2. DEMO 1 — GIỐNG CẤU HÌNH HAI ĐỒ THỊ SLIDE 11
+Nhấp CHAY_DEMO1.cmd và chờ đến khi hoàn tất.
+A = 2048 bit, coded R = 1/2, Eb/N0 = 0 đến 2 dB, bước 0.25 dB,
+200 block mỗi điểm, seed = 20261126. Uncoded dùng R = 1.
+Script tự vẽ BER bên trái và BLER bên phải sau khi mô phỏng xong.
+Hình cần mở: results\demo1\slide11_BER_BLER.png
+Số liệu: results\demo1\demo1_summary.csv
+Hình demo1_pilot.png là BLER và thời gian, không phải hình BER–BLER.
+Lần đầu Numba cần biên dịch nên chạy chậm hơn. Chạy trước buổi báo cáo.
+
+Nếu cần vẽ lại từ CSV đã chạy xong, mở PowerShell trong thư mục này:
+.\.venv\Scripts\python.exe plot_slide11.py
+Công cụ vẽ này dành cho cấu hình slide 11: A=2048, R=1/2, đủ 9 điểm,
+200 block/điểm; không dùng cho CSV thử nhanh 10 block hoặc cấu hình khác.
+CSV phải có demo1_config.json ở cùng thư mục. Có thể chỉ định đường dẫn:
+.\.venv\Scripts\python.exe plot_slide11.py --source results/demo1/demo1_summary.csv
+
+3. DEMO 2 — CHU TRÌNH NR LDPC, NHẤN ENTER QUA TỪNG BƯỚC
+Nhấp CHAY_DEMO2.cmd. Payload 10000 bit, Eb/N0 = 2 dB.
+Kết quả gồm ca không nhiễu và ca có nhiễu. Ở ca có nhiễu mặc định:
+2 code block, mỗi block 6 vòng, CRC PASS, 0 lỗi payload.
+Log tiếng Anh: results\demo2\demo2_walkthrough.txt
+Hình số kiểm tra parity chưa thỏa: results\demo2\demo2_iterations.png
+
+Chạy nhanh không chờ Enter:
+.\.venv\Scripts\python.exe run_demo.py demo2 --ebn0 2 --output results/demo2_fast
+Chạy trường hợp nhiễu mạnh:
+.\.venv\Scripts\python.exe run_demo.py demo2 --ebn0 -3 --output results/demo2_low
+Với seed mặc định: 30 vòng mỗi block, CRC FAIL, 2940 lỗi payload.
+CRC FAIL ở ca nhiễu mạnh là kết quả mô phỏng, không phải lỗi chương trình.
+
+4. CHẠY LẠI TOÀN BỘ 9 CẤU HÌNH (BẢNG SLIDE 11, KHẢO SÁT SLIDE 12)
+.\.venv\Scripts\python.exe run_demo.py demo1 --payloads 1024 2048 4096 --rates 1/3 1/2 2/3 --blocks 200 --output results/sweep
+Kết quả: demo1_sweep_summary.csv, demo1_sweep_ber.png,
+demo1_sweep_bler.png trong results\sweep. Lượt chạy này lâu hơn đáng kể.
+
+5. Ý NGHĨA CÁC DẤU TRÊN HÌNH SLIDE 11
+×: không quan sát thấy lỗi bit, đặt ở đáy hình log để biểu diễn BER bằng 0.
+▽ rỗng: 0/200 block lỗi, vẽ tại cận trên thống kê một phía 95% ≈ 1.49%.
+Không được đọc vị trí dấu × hoặc ▽ thành tỉ lệ lỗi đo được khác 0.
+
+6. CÁC FILE CẦN GIỮ
+run_demo.py              Điểm vào dòng lệnh.
+experiments.py           Thí nghiệm, thống kê và xuất kết quả.
+nr_link.py               Chuỗi NR LDPC và bộ giải mã layered NMS.
+lte_turbo.py             Mã Turbo làm đường cơ sở so sánh.
+demo2_walkthrough.py     Log trình diễn tiếng Anh cho Demo 2.
+sweep_figures.py         Vẽ kết quả khảo sát nhiều cấu hình.
+plot_slide11.py          Vẽ BER–BLER cho cấu hình slide 11.
+requirements-lock.txt   Khóa phiên bản thư viện cần lúc chạy.
+CAI_DAT.cmd              Cài môi trường.
+CHAY_DEMO1.cmd           Chạy Demo 1 và vẽ hình giống slide 11.
+CHAY_DEMO2.cmd           Chạy Demo 2 từng bước.
+HUONG_DAN.txt            Tài liệu này.
+
+Các thư mục .venv, __pycache__ và results sẽ tự sinh khi sử dụng;
+không cần chép chúng sang máy khác. Bản gốc đầy đủ vẫn giữ nguyên.
