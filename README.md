@@ -1,76 +1,204 @@
-# 5G NR LDPC simulation
+# 5G NR LDPC teaching demos
 
-Python link-level simulation of NR LDPC, LTE Turbo, and uncoded QPSK over AWGN. No MATLAB, GNU Radio, or USRP is required.
+Python simulations for learning how channel coding works. Demo 1 compares
+NR LDPC, LTE Turbo, and uncoded QPSK. Demo 2 follows one NR transport block
+and can transmit readable UTF-8 text through an AWGN channel.
 
-## Code structure
+## Start here
 
-| Module | Responsibility |
-|---|---|
-| `run_demo.py` | Parse CLI arguments and select the experiment |
-| `experiments.py` | Run simulations, save measurements, and calculate statistics |
-| `nr_link.py` | NR CRC, segmentation, LDPC, rate matching/recovery, QPSK, and NMS |
-| `lte_turbo.py` | LTE Turbo encoder and iterative max-log-MAP decoder |
-| `demo2_walkthrough.py` | Present captured Demo 2 state in English |
-| `plotting.py` | Draw BER/BLER for one configuration or a payload/rate sweep |
-| `text_payload.py` | Convert exact UTF-8 messages to payload bits and decode received bytes |
-| `demo2_gui.py` | Interactive text input, actual decoded output, and CRC/error results |
+1. Install **Python 3.12**.
+2. Double-click **SETUP.cmd** once to create the environment and install dependencies.
+3. Double-click **RUN_DEMO2.cmd** for the text input/output interface.
+4. Click **Run transmission**, then **Expand step details** to inspect Steps 0-11.
 
-The modules include English comments explaining the key calculations. Payload, code rate, SNR points, and block count remain configurable; plots use the actual run configuration.
+The first numerical run includes Numba compilation. Later runs use its cache.
+MATLAB, GNU Radio, and USRP are not required.
 
-## Setup
+## Project layout
 
-Install **Python 3.12**, then double-click `SETUP.cmd` to create a virtual environment and install the pinned dependencies. Internet access is needed for installation.
-
-## Demo 1: coding performance
-
-Double-click `RUN_DEMO1.cmd`.
-
-- Payload: 2,048 bits; coded effective payload rate: 1/2.
-- Eb/N0: 0 to 2 dB in 0.25 dB steps; 200 blocks per point.
-- Demo 1 automatically generates **BER on the left and BLER on the right** in `results/demo1/demo1_BER_BLER.png`.
-- Raw frame measurements, configuration, and summaries are saved alongside the plots.
-
-The first run includes Numba compilation. Run the experiment before a presentation.
-
-## Demo 2: detailed NR processing
-
-Double-click `RUN_DEMO2.cmd` to open the English text input/output window.
-
-1. Edit the input or use **Load sample (10,000 bits)**. The bundled sample is a meaningful paragraph of exactly 1,250 UTF-8 bytes, with no padding.
-2. Choose Eb/N0, then click **Run transmission**.
-3. Compare the actual received text with the original. The output includes the selected BG, Zc, code-block count, iterations, CRC, UTF-8 validity, and payload error count.
-4. Inspect the separate noiseless-verification tab. Click **Expand step details** above the log to open a resizable viewer, select **All steps** or an individual step, navigate with **Previous / Next**, and adjust text size with **A- / A+**. Text runs include **Step 0: Text to UTF-8 payload bits**, followed by the existing NR **Steps 1-11**. Step 0 reports the actual byte/bit counts, any application padding, an example byte-to-bit conversion, and an input round-trip check. The viewer refreshes after each run.
-
-Messages do **not** need to contain exactly 10,000 bits. The code follows the actual UTF-8 byte length, up to 16,384 bytes. For messages below the current encoder's 640-bit minimum, the interface discloses zero padding separately from text bits and LDPC filler. The receiver uses the known message byte count as framing metadata; it does not use the original text to repair errors.
-
-A failed CRC marks the output as unverified. Corrupted UTF-8 is shown with replacement characters, and the raw received bytes are saved. Every GUI run uses a separate folder under `results/text_demo`.
-
-The same pipeline can run from the CLI:
-
-```powershell
-.\.venv\Scripts\python.exe run_demo.py demo2 --text "HELLO LDPC" --ebn0 2 --output results/message
-.\.venv\Scripts\python.exe run_demo.py demo2 --text-file message.txt --output results/from_file
-.\.venv\Scripts\python.exe run_demo.py demo2 --sample-text --step --trace-check 0 --output results/text_steps
+```text
+thht/
+├── run_demo.py                  # Command-line entry point
+├── ldpc_demo/
+│   ├── __init__.py              # Package description
+│   ├── experiments.py           # Demo orchestration and measurements
+│   ├── text_payload.py          # UTF-8 text and application padding
+│   ├── nr_link.py               # NR transmitter and layered NMS receiver
+│   ├── lte_turbo.py             # LTE Turbo comparison baseline
+│   ├── plotting.py              # BER/BLER figures
+│   ├── walkthrough.py           # Numbered explanations of actual state
+│   └── gui.py                   # Text interface and expanded step viewer
+├── examples/
+│   └── message_10000_bits.txt   # Meaningful 1,250-byte sample paragraph
+├── requirements-lock.txt        # Pinned runtime dependencies
+├── SETUP.cmd                    # Windows setup
+├── RUN_DEMO1.cmd                # Comparison experiment
+├── RUN_DEMO2.cmd                # Interactive text experiment
+└── README.md                    # Setup, usage, and reading guide
 ```
 
-To reproduce the original random 10,000-bit experiment, omit all text/GUI options:
+`results/`, `.venv/`, and `__pycache__/` contain local runtime artifacts.
+They are excluded from Git. They are not additional source modules.
+
+## Read the code in this order
+
+| Order | File and function | What to understand |
+|---|---|---|
+| 1 | [run_demo.py](run_demo.py): `main()` | How CLI options select an experiment |
+| 2 | [experiments.py](ldpc_demo/experiments.py): `demo2()` | The complete transmitter-to-receiver sequence |
+| 3 | [text_payload.py](ldpc_demo/text_payload.py): `text_to_payload()` | UTF-8 bytes, payload bits, and short-message padding |
+| 4 | [nr_link.py](ldpc_demo/nr_link.py): `NRLink.encode()` | CRC, segmentation, LDPC encoding, and rate matching |
+| 5 | [experiments.py](ldpc_demo/experiments.py): `channel()` and Demo 2's channel block | QPSK, AWGN, noise variance, and LLRs |
+| 6 | [nr_link.py](ldpc_demo/nr_link.py): `recover()`, `decode()`, `_decode_nms()` | LLR recovery and iterative error correction |
+| 7 | [experiments.py](ldpc_demo/experiments.py): `demo1()` and `block_statistics()` | Fair comparisons, BER, BLER, and confidence intervals |
+| 8 | [lte_turbo.py](ldpc_demo/lte_turbo.py): `LTETurbo` | The convolutional-code comparison baseline |
+| 9 | [walkthrough.py](ldpc_demo/walkthrough.py), [plotting.py](ldpc_demo/plotting.py), [gui.py](ldpc_demo/gui.py) | How measured state becomes logs, charts, and interface output |
+
+Start with the high-level functions before studying individual decoder edges.
+Keep the expanded step viewer open while reading `NRLink.encode()` and `decode()`.
+
+### Symbols used throughout the code
+
+| Symbol | Meaning |
+|---|---|
+| `A` | Useful payload bits, before the transport-block CRC |
+| `B` | Transport bits after adding the TB CRC |
+| `C` | Number of code blocks |
+| `Zc` | LDPC lifting size |
+| `K` | Information positions per code block, including CRC/filler |
+| `F` | NULL filler positions per code block |
+| `N_full` | Full codeword length before puncturing |
+| `N` | Codeword positions after removing the leading `2*Zc` bits |
+| `E` | Transmitted bits for one code block |
+| `G` | Total transmitted bits for the transport block |
+| `A/G` | Actual effective payload rate |
+| `sigma2` | AWGN variance per real component, not total complex variance |
+| LLR | Log-likelihood ratio; positive favors bit 0 |
+| Syndrome weight | Unsatisfied parity checks, not a payload bit-error count |
+
+The original payload is used only to measure errors and compare results.
+It does not influence decoder message updates or stopping.
+
+## Demo 2: text input/output
+
+Open **RUN_DEMO2.cmd**. The sample is exactly **1,250 UTF-8 bytes = 10,000 bits**
+and needs no application padding. You can replace it with English, Vietnamese,
+or other UTF-8 text, or open a text file.
+
+The interface reports the actual UTF-8 byte count, text bits, application padding,
+and NR payload length. Messages do not need to contain exactly 10,000 bits.
+The maximum text size is 16,384 UTF-8 bytes.
+
+The current encoder supports `A >= 640`. Shorter messages receive disclosed zero
+padding up to 640 bits. This application padding differs from the LDPC filler
+added later. The receiver knows the message byte count as framing metadata.
+
+After running, compare the actual decoded text with the original. Read the CRC,
+payload error count, text match, BG, Zc, block count, and iteration count.
+The noiseless-verification tab checks that the processing chain itself works.
+A failed CRC marks the noisy result as unverified; invalid UTF-8 uses visible
+replacement characters. The actual received bytes are also saved as `.bin` files.
+
+### Expanded processing steps
+
+**Expand step details** opens one resizable, read-only window. Select **All steps**
+or an individual step, use **Previous / Next**, and adjust text size with **A- / A+**.
+The viewer refreshes after a new transmission.
+
+- **Step 0:** text to UTF-8 bytes and payload bits, with actual padding counts.
+- **Steps 1-7:** TB CRC, base graph, segmentation/CB CRC, lifting/filler,
+  encoding, puncturing, rate matching/interleaving.
+- **Steps 8-11:** QPSK/AWGN, LLR/rate recovery, NMS decoding, CRC/reassembly.
+
+The viewer inspects captured results; it does not pause numerical decoding.
+For Enter-to-continue execution, use the CLI `--step` option.
+
+### CLI examples
+
+Run these commands from the project folder in PowerShell:
 
 ```powershell
+# Transmit a custom message.
+.\.venv\Scripts\python.exe run_demo.py demo2 --text "HELLO LDPC" --ebn0 2 --output results/message
+
+# Read a UTF-8 file.
+.\.venv\Scripts\python.exe run_demo.py demo2 --text-file message.txt --output results/from_file
+
+# Inspect the 10,000-bit text sample with Enter prompts.
+.\.venv\Scripts\python.exe run_demo.py demo2 --sample-text --step --trace-check 0 --output results/text_steps
+
+# Reproduce the original random 10,000-bit experiment.
 .\.venv\Scripts\python.exe run_demo.py demo2 --ebn0 2 --output results/original_bits
 ```
 
-Changing the message changes the payload, noise realization, and potentially the NR configuration. Previously reported iteration/error counts describe the original saved experiment and must not be assumed for new text.
+The original random payload, at the default seed, takes 6 iterations per code
+block at 2 dB and has zero payload errors. Its -3 dB case reaches 30 iterations
+per block, fails CRC, and has 2,940 payload errors. New text must be measured
+again; those outcomes are not promised for other messages.
 
-## Full payload and rate sweep
+## Demo 1: coding comparison
+
+Open **RUN_DEMO1.cmd** to compare three branches using payload `A = 2048`, coded
+rate `1/2`, `Eb/N0 = 0:0.25:2 dB`, and 200 blocks per point. The uncoded branch
+uses rate 1. The output figure has **BER on the left and BLER on the right**:
+
+```text
+results/demo1/demo1_BER_BLER.png
+```
+
+The CLI can use different payloads, rates, SNR points, and sample counts:
 
 ```powershell
+# Quick execution check, not a statistical performance claim.
+.\.venv\Scripts\python.exe run_demo.py demo1 --payloads 1024 --rates 2/3 --snrs 0 1 2 --blocks 10 --output results/quick_check
+
+# Full nine-configuration payload/rate sweep.
 .\.venv\Scripts\python.exe run_demo.py demo1 --payloads 1024 2048 4096 --rates 1/3 1/2 2/3 --blocks 200 --output results/sweep
 ```
 
-See **USAGE.txt** for detailed instructions and the meaning of zero-error markers. BER/BLER plotting is called automatically by `experiments.py` through `plotting.py` and follows the actual payload, rate, SNR points, and number of blocks. Decoding times remain available in the CSV summary.
+`block_statistics()` computes BER from wrong payload bits and BLER from blocks
+with at least one payload error. Sampling uses a fixed block count per point.
+`min_errors` is a reporting threshold, not an early-stopping rule.
+
+### Plot markers
+
+- **x on BER:** zero observed bit errors, displayed at a plotting floor because
+  a logarithmic axis cannot include zero. This position is not a confidence bound.
+- **Open downward triangle on BLER:** zero observed block errors, displayed at the
+  one-sided 95% upper bound. For 0/200 errors, the bound is about 1.49%.
+
+Zero observed errors do not establish a zero underlying error probability.
+Decoding times describe this CPU implementation, not 5G modem throughput.
+
+## Results and reproducibility
+
+Demo 1 saves the configuration, environment/source hashes, raw-frame CSV, summary
+CSV, and figures. Each GUI run uses a timestamped folder under `results/text_demo`.
+Demo 2 also saves the complete walkthrough, JSON trace, NPZ vectors, iteration
+statistics, original text, recovered text, and actual received message bytes.
+
+Resume accepts only an identical configuration, code fingerprint, and runtime.
+Use a new output folder after changing the source layout or dependencies.
+Previously saved results remain available; the cleanup does not rewrite them.
+
+## Comment and docstring conventions
+
+- PEP 8 formatting with an 88-character formatter target.
+- PEP 257 docstrings with Google-style `Args`, `Returns`, `Raises`, and `Attributes`.
+- English comments explain assumptions, units, and non-obvious algorithm choices.
+- Keep established mathematical names (`A`, `Zc`, `K`, `LLR`) consistent with the report.
+- Avoid comments that only repeat an assignment or loop.
+
+To format and check source with Ruff as a development tool:
+
+```powershell
+ruff format --target-version py312 run_demo.py ldpc_demo
+ruff check --select E4,E7,E9,F,I --target-version py312 run_demo.py ldpc_demo
+```
 
 ## Scope
 
-The transmitter uses `py3gpp` for NR building blocks. This project implements and evaluates a layered NMS decoder and integrates the link simulation. Results describe these code configurations and decoder settings over AWGN; they do not measure hardware modem throughput. Zero observed errors do not establish a zero underlying error probability.
-
-Only source code, launchers, dependency pins, and instructions are tracked. Environments, generated results, caches, and ZIP archives are excluded.
+py3gpp provides NR tables and transmitter building blocks. The project implements
+and evaluates rate recovery and a layered NMS decoder, and integrates the link
+simulation. Results describe the tested coding configurations over AWGN, with one
+QPSK layer, full circular buffers, and no USRP, core network, or HARQ combining.
