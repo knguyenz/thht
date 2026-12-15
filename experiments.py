@@ -81,7 +81,7 @@ def _case_summary(frame, result, llr, sigma2):
                 llr_head=llr[:16].tolist(), payload_rx_head=result.payload[:48].tolist())
 
 
-def demo2(output, ebn0=2., seed=20261126, plot=True, *, trace_check=None, presenter=None):
+def demo2(output, ebn0=2., seed=20261126, plot=True, *, trace_check=None, presenter=None, text=None):
     """Trace one payload through the NR chain in noiseless and noisy cases."""
     from demo2_walkthrough import (Presenter, encoder_events, channel_event, recovery_event,
                                    decoding_event, decoder_detail, final_event)
@@ -93,7 +93,13 @@ def demo2(output, ebn0=2., seed=20261126, plot=True, *, trace_check=None, presen
         raise ValueError('seed and trace_check must be integers') from exc
     if seed < 0 or not np.isfinite(ebn0):
         raise ValueError('seed must be nonnegative; Eb/N0 must be finite')
-    link = NRLink(10000, 449/1024, max_iter=30)
+    text_info = None
+    payload = None
+    if text is not None:
+        from text_payload import text_to_payload
+        payload, text_info = text_to_payload(text)
+    A = 10000 if payload is None else len(payload)
+    link = NRLink(A, 449/1024, max_iter=30)
     if trace_check is not None and not 0 <= trace_check < link.H.shape[0]:
         raise ValueError(f'trace_check must be in [0, {link.H.shape[0]-1}]')
     # Reject numerically unrepresentable noise before creating any output.
@@ -111,7 +117,7 @@ def demo2(output, ebn0=2., seed=20261126, plot=True, *, trace_check=None, presen
         steps.append(value)
         presenter.show(value, detail)
     rng = np.random.default_rng(seed)
-    frame = link.encode(rng.integers(0,2,10000))
+    frame = link.encode(rng.integers(0,2,A) if payload is None else payload)
     for value in encoder_events(link, frame):
         show(value)
     noiseless_llr = 30*(1.0-2.0*frame.tx)
@@ -125,7 +131,7 @@ def demo2(output, ebn0=2., seed=20261126, plot=True, *, trace_check=None, presen
     show(recovery_event(link, llr, recovered))
     clean = link.decode(noiseless_llr, observe=True, reference_payload=frame.payload)
     noisy = link.decode(llr, observe=True, reference_payload=frame.payload, trace_check=trace_check)
-    show(decoding_event(link, noisy), decoder_detail(noisy))
+    show(decoding_event(link, noisy), decoder_detail(noisy, has_cb_crc=bool(link.metadata['Lcb'])))
     show(final_event(link, frame, clean, noisy))
     trace = dict(parameters=link.metadata, seed=seed, ebn0_db=ebn0, steps=steps,
                  trace_check=trace_check, index_convention='zero-based; ranges [start,end)',
@@ -138,7 +144,31 @@ def demo2(output, ebn0=2., seed=20261126, plot=True, *, trace_check=None, presen
                  rate_matched_head=frame.tx[:48].tolist(),
                  noiseless=_case_summary(frame, clean, noiseless_llr, 0.),
                  noisy=_case_summary(frame, noisy, llr, sigma2), environment=manifest())
+    if text_info is not None:
+        from text_payload import payload_to_text
+        text_report = dict(text_info)
+        (output/'input_message.txt').write_text(text, encoding='utf-8')
+        for name, result in [('noiseless', clean), ('noisy', noisy)]:
+            decoded = payload_to_text(result.payload, text_info['text_bytes'])
+            decoded['text_match'] = decoded['valid_utf8'] and decoded['text'] == text
+            text_report[name] = decoded
+            (output/f'recovered_message_{name}.txt').write_text(decoded['text'], encoding='utf-8')
+            (output/f'recovered_message_{name}.bin').write_bytes(bytes.fromhex(decoded['bytes_hex']))
+        trace['text'] = text_report
+        presenter.line('\nTEXT INPUT / OUTPUT (UTF-8)')
+        presenter.line(f"Text: {text_info['text_bytes']} bytes / {text_info['text_bits']} bits; "
+                       f"padding: {text_info['padding_bits']} bits; payload: {A} bits.")
+        presenter.line('Original: '+text[:2000])
+        presenter.line('Recovered: '+text_report['noisy']['text'][:2000])
+        presenter.line(f"Text match: {text_report['noisy']['text_match']}; "
+                       f"valid UTF-8: {text_report['noisy']['valid_utf8']}; TB CRC: {noisy.tb_crc_ok}")
+        presenter.line('A failed CRC means the recovered text is not verified, even if it looks readable.')
     write_json(output/'demo2_trace.json', trace)
+    # E can differ between code blocks. Keep the legacy rectangular array when
+    # possible and also provide an unambiguous flat array with block offsets.
+    index_offsets = np.r_[0, np.cumsum([len(ids) for ids in link.indices])]
+    index_array = (np.stack(link.indices) if len(set(link.E)) == 1
+                   else np.concatenate(link.indices))
     np.savez_compressed(output/'demo2_vectors.npz', payload=frame.payload, transport=frame.transport,
                         codeblocks=frame.codeblocks, full_codeword=frame.full_codeword,
                         punctured_codeword=frame.punctured, tx=frame.tx, received_llr=llr,
@@ -146,7 +176,9 @@ def demo2(output, ebn0=2., seed=20261126, plot=True, *, trace_check=None, presen
                         decoded_payload=noisy.payload, decoded_payload_clean=clean.payload,
                         decoded_codeblocks_clean=clean.codeblocks, noiseless_llr=noiseless_llr,
                         tx_symbols=symbols, noise_symbols=noise, rx_symbols=received,
-                        standard_noise=standard_noise, selected_indices=np.stack(link.indices),
+                        standard_noise=standard_noise, selected_indices=index_array,
+                        selected_indices_flat=np.concatenate(link.indices),
+                        selected_indices_offsets=index_offsets,
                         decoder_channel=np.vstack((np.zeros((2*link.metadata['Zc'],link.metadata['C'])),
                                                     noisy.recovered_llr)),
                         H_indptr=link.H.indptr, H_indices=link.H.indices, H_shape=link.H.shape)

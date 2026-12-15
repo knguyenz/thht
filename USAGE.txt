@@ -23,22 +23,38 @@ The figure title, sample count, axes, and zero-error markers follow the actual r
 For example, this is a quick software check, not the 200-block experiment:
 .\.venv\Scripts\python.exe run_demo.py demo1 --payloads 1024 --rates 2/3 --snrs 0 1 2 --blocks 10 --output results/quick_check
 
-3. DEMO 2 - DETAILED NR PROCESSING
-Double-click RUN_DEMO2.cmd, then press Enter to advance through each step.
-The payload contains 10000 bits and the noisy case uses Eb/N0 = 2 dB.
-The same payload is also checked without noise.
-With the default seed, the 2 dB case converges in 6 iterations per code block,
-passes the CRC checks, and recovers the payload with zero errors.
+3. DEMO 2 - INTERACTIVE TEXT TRANSMISSION
+Double-click RUN_DEMO2.cmd. The window starts with a meaningful English
+paragraph of exactly 1250 UTF-8 bytes = 10000 bits, without application padding.
+Edit the input, load another UTF-8 file, or enter a short message.
+Choose Eb/N0 and click Run transmission.
 
-English walkthrough: results\demo2\demo2_walkthrough.txt
-Iteration plot: results\demo2\demo2_iterations.png
+The output pane shows the actual noisy decoded message. A separate tab shows
+the noiseless check. Read the CRC, payload error count, text match, UTF-8 validity,
+BG, code-block count, Zc, and iterations. A CRC failure means unverified text.
+Invalid UTF-8 bytes are visibly replaced; raw received bytes are also saved.
+Open saved results for the complete 11-step log, JSON, NPZ, CSV, and plots.
+Each GUI run creates a timestamped folder under results/text_demo.
 
-Fast run without Enter prompts:
-.\.venv\Scripts\python.exe run_demo.py demo2 --ebn0 2 --output results/demo2_fast
-Low-SNR example:
-.\.venv\Scripts\python.exe run_demo.py demo2 --ebn0 -3 --output results/demo2_low
-With the default seed, the -3 dB case reaches 30 iterations per code block,
-fails the CRC checks, and has 2940 payload bit errors.
+Input length is flexible, not locked to 10000 bits. English ASCII characters
+usually occupy one byte; accented text and emoji may occupy multiple UTF-8 bytes.
+Text bits, application padding, and NR payload bits are displayed separately.
+Only messages shorter than 640 bits receive explicit zero padding, because the
+current encoder supports A >= 640. This padding is different from LDPC filler.
+The receiver knows the message byte length as framing metadata and discards
+only those padding positions; it never uses the original text to repair bits.
+Maximum message size: 16384 UTF-8 bytes. Empty/whitespace-only input is rejected.
+
+CLI examples (PowerShell in the project folder):
+.\.venv\Scripts\python.exe run_demo.py demo2 --text "HELLO LDPC" --ebn0 2 --output results/message
+.\.venv\Scripts\python.exe run_demo.py demo2 --text-file message.txt --output results/from_file
+.\.venv\Scripts\python.exe run_demo.py demo2 --sample-text --step --trace-check 0 --output results/text_steps
+
+Original random 10000-bit experiment, without text mode:
+.\.venv\Scripts\python.exe run_demo.py demo2 --ebn0 2 --output results/original_bits
+For that original payload and default seed: 6 iterations per CB, CRC PASS, 0 errors.
+At -3 dB, that original case has 30 iterations per CB, CRC FAIL, 2940 payload errors.
+New messages must be measured again; those numbers are not promised for text.
 A CRC failure under strong noise is a simulation outcome, not a program crash.
 
 4. ALL NINE PAYLOAD/RATE CONFIGURATIONS
@@ -60,14 +76,17 @@ nr_link.py              NR processing and the layered NMS decoder.
 lte_turbo.py            LTE Turbo comparison baseline.
 demo2_walkthrough.py    English presentation of actual Demo 2 state.
 plotting.py             Single-case BER/BLER and multi-configuration plots.
+text_payload.py         UTF-8 framing and received-byte decoding.
+demo2_gui.py            Interactive message input/output window.
+sample_message.txt      Meaningful 1250-byte / 10000-bit sample paragraph.
 requirements-lock.txt  Pinned runtime dependencies.
 SETUP.cmd               Environment setup.
 RUN_DEMO1.cmd           Demo 1, including automatic BER/BLER plotting.
-RUN_DEMO2.cmd           Demo 2 with Enter prompts.
+RUN_DEMO2.cmd           Demo 2 interactive text window.
 README.md               Project overview.
 USAGE.txt               This guide.
 
 All code comments, docstrings, instructions, and runtime messages are in English.
-The algorithms are unchanged by the language conversion.
+The original random-payload mode remains available from the CLI.
 Generated .venv, __pycache__, and results folders are local artifacts and should
 not be uploaded to the repository or copied as source code to another machine.

@@ -37,25 +37,52 @@ def main():
     parser.add_argument('--resume',action='store_true')
     parser.add_argument('--step', action='store_true', help='Demo2: press Enter after each processing block')
     parser.add_argument('--trace-check', type=int, default=None,
-                        help='Demo2: trace this zero-based check row of the full lifted H (0..11039)')
+                        help='Demo2: trace a zero-based row of the actual full lifted H')
+    parser.add_argument('--gui', action='store_true', help='Demo2: open interactive text input/output')
+    message = parser.add_mutually_exclusive_group()
+    message.add_argument('--text', help='Demo2: transmit this exact UTF-8 message')
+    message.add_argument('--text-file', type=Path, help='Demo2: read a UTF-8 message from a file')
+    message.add_argument('--sample-text', action='store_true', help='Demo2: use the 10,000-bit text sample')
     args = parser.parse_args()
     if args.blocks < 1 or args.min_errors < 1 or args.seed < 0:
         parser.error('blocks/min-errors must be positive; seed nonnegative')
     if len(set(args.payloads)) != len(args.payloads) or len(set(args.rates)) != len(args.rates):
         parser.error('Payloads and rates must be distinct')
-    if args.demo == 'demo1' and (args.step or args.trace_check is not None):
-        parser.error('--step/--trace-check apply to demo2 or all')
-    if args.trace_check is not None and not 0 <= args.trace_check < 11040:
-        parser.error('--trace-check must be in [0, 11039] for demo2')
+    has_text = args.text is not None or args.text_file is not None or args.sample_text
+    if args.demo == 'demo1' and (args.step or args.trace_check is not None or has_text or args.gui):
+        parser.error('Text, GUI, step and trace options require demo2 or all')
+    if args.trace_check is not None and args.trace_check < 0:
+        parser.error('--trace-check must be nonnegative and within the actual H')
+    if args.gui and (args.demo != 'demo2' or args.step or has_text or args.trace_check is not None):
+        parser.error('--gui requires demo2 and cannot be combined with text, step or trace options')
     if args.step and not sys.stdin.isatty():
         parser.error('--step requires an interactive terminal; omit --step for redirected stdin')
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(encoding='utf-8')
+    if args.gui:
+        from demo2_gui import launch
+        launch(output_root=args.output, ebn0=args.ebn0, seed=args.seed)
+        return
+    text = args.text
+    try:
+        if args.text_file is not None:
+            text = args.text_file.read_text(encoding='utf-8-sig')
+        elif args.sample_text:
+            from text_payload import load_sample_text
+            text = load_sample_text()
+        if text is not None:
+            from text_payload import text_to_payload
+            text_to_payload(text)
+    except (OSError, UnicodeError, ValueError) as exc:
+        parser.error(str(exc))
     if args.demo in ('demo2','all'):
         from demo2_walkthrough import Presenter
         presenter = Presenter(step=args.step, stream=sys.stdout)
         trace_row = 0 if args.step and args.trace_check is None else args.trace_check
-        trace = demo2(args.output, args.ebn0, args.seed, trace_check=trace_row, presenter=presenter)
+        try:
+            trace = demo2(args.output, args.ebn0, args.seed, trace_check=trace_row, presenter=presenter, text=text)
+        except ValueError as exc:
+            parser.error(str(exc))
         for case in ('noiseless','noisy'):
             r = trace[case]
             print(case, 'payload errors=',r['payload_bit_errors'], 'CRC=',r['tb_crc_ok'],

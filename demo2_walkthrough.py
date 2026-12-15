@@ -83,7 +83,7 @@ def encoder_events(link, frame):
     tb_crc = frame.transport[-m['L']:]
     yield event(1, 'TRANSPORT BLOCK CRC ATTACHMENT',
         section(f'A = {A} payload bits', f'First 16 bits: {bits(frame.payload[:16])}'),
-        section(f"A > 3824: select CRC{m['CRC']}, compute the polynomial remainder and append {m['L']} bits."),
+        section(f"A {'>' if A > 3824 else '≤'} 3824: select CRC{m['CRC']}, compute the polynomial remainder and append {m['L']} bits."),
         section(f"Actual CRC{m['CRC']}: {bits(tb_crc)}", f"B = {A} + {m['L']} = {B} bits",
                 crc_bits=tb_crc.tolist(), B=B),
         [check('Polynomial division of the CRC-attached transport block: remainder = 0',
@@ -92,7 +92,7 @@ def encoder_events(link, frame):
     yield event(2, 'BASE GRAPH SELECTION',
         section(f"A = {A}; target R = {m['target_rate']:.9f}"),
         section('Select BG2 if A ≤ 292, or (A ≤ 3824 and R ≤ 0.67), or R ≤ 0.25.',
-                f'All BG2 conditions are false for this configuration → BG{m["BG"]}.'),
+                f"{'A BG2 condition is true' if bg2 else 'All BG2 conditions are false'} → BG{m['BG']}."),
         section(f'BG = {m["BG"]}', f'Full lifted H: {link.H.shape[0]} × {link.H.shape[1]}', BG=m['BG']),
         [check('BG selection agrees with encoder parameters', m['BG'] == (2 if bg2 else 1))])
     kcb = 8448 if m['BG'] == 1 else 3840
@@ -100,14 +100,23 @@ def encoder_events(link, frame):
     crc_lines=[];checks=[]
     for r in range(C):
         cb_crc = frame.codeblocks[cbz:cbz+m['Lcb'], r]
-        crc_lines.append(f'CB{r+1}: transport[{cuts[r]}:{cuts[r+1]}], {cuts[r+1]-cuts[r]} bits; '
-                         f'CRC24B = {bits(cb_crc)}')
-        checks.append(check(f'CB{r+1} after CRC24B: remainder = 0',
-                            crc_remainder(frame.codeblocks[:cbz+m['Lcb'],r], '24B') == 0))
+        if m['Lcb']:
+            zero_pad = cbz-(cuts[r+1]-cuts[r])
+            crc_lines.append(f'CB{r+1}: transport[{cuts[r]}:{cuts[r+1]}], {cuts[r+1]-cuts[r]} bits; '
+                             f'{zero_pad} segmentation padding bits; '
+                             f'CRC24B = {bits(cb_crc)}')
+            checks.append(check(f'CB{r+1} after CRC24B: remainder = 0',
+                                crc_remainder(frame.codeblocks[:cbz+m['Lcb'],r], '24B') == 0))
+        else:
+            crc_lines.append(f'CB{r+1}: {B} transport bits; no separate CB CRC.')
+            checks.append(check('Single code block retains the complete transport block',
+                                np.array_equal(frame.codeblocks[:B, r], frame.transport)))
     yield event(3, 'CODE BLOCK SEGMENTATION AND CRC',
-        section(f'B = {B} > Kcb = {kcb}: segmentation is required.'),
-        section(f'C = ceil(B/(Kcb − 24)) = {C}; cut at zero-based indices: {cuts}.',
-                'Each segment has its own CRC24B. Ranges [start:end) exclude end.'),
+        section(f"B = {B} {'>' if C > 1 else '≤'} Kcb = {kcb}."),
+        section(f'C = ceil(B/(Kcb − 24)) = {C}; cut at zero-based indices: {cuts}.' if C > 1
+                else 'Segmentation is not required: C = 1; no CB CRC is added.',
+                'Each segment has its own CRC24B. Ranges [start:end) exclude end.' if C > 1
+                else 'Only the transport-block CRC protects this single code block.'),
         section(*crc_lines, data_bits_per_cb=cbz, cut_positions=cuts,
                 cb_crc_bits=[frame.codeblocks[cbz:cbz+m['Lcb'],r].tolist() for r in range(C)]),checks)
     candidates = sorted(int(v) for v in link.cb['Z'])
@@ -198,8 +207,10 @@ def decoding_event(link, result):
                 'The tables preserve actual per-iteration measurements, including increases in error counts.'),checks)
 
 
-def decoder_detail(result):
+def decoder_detail(result, *, has_cb_crc=None):
     """Explain the recorded numerical NMS update for one row of H."""
+    if has_cb_crc is None:
+        has_cb_crc = len(result.cb_crc_ok) > 1
     def display(p):
         p.line('\nPayload errors* are simulation observations only; never used for decoding or stopping.')
         p.line('Changed bits: counted over the entire full CB codeword; row/bit indices are zero-based.')
@@ -212,7 +223,8 @@ def decoder_detail(result):
                 error='—' if row['payload_errors'] is None else str(row['payload_errors'])
                 p.line(f"{row['iteration']:4} | {row['unsatisfied_parity']:16} | {changed:>24} | {error:>12}")
             reason='zero syndrome' if rows[-1]['unsatisfied_parity']==0 else 'iteration limit reached'
-            p.line(f'Stopped: {reason}. Code block CRC: {"PASS" if result.cb_crc_ok[r] else "FAIL"}.')
+            crc_status = ('PASS' if result.cb_crc_ok[r] else 'FAIL') if has_cb_crc else 'not applicable (no CB CRC)'
+            p.line(f'Stopped: {reason}. Code block CRC: {crc_status}.')
         if not result.check_traces or not result.check_traces[0]:
             p.line('\nNo selected-node updates (--trace-check disabled, or decoding stopped at iteration 0).')
             return
@@ -255,15 +267,18 @@ def decoder_detail(result):
 
 
 def final_event(link, frame, clean, noisy):
-    checks=[check(f'Noiseless CB{r+1}: CRC', ok) for r,ok in enumerate(clean.cb_crc_ok)]
+    checks=([check(f'Noiseless CB{r+1}: CRC', ok) for r,ok in enumerate(clean.cb_crc_ok)]
+            if link.metadata['C'] > 1 else [])
     checks += [check('Noiseless: TB CRC',clean.tb_crc_ok),
                check('Noiseless: payload recovered exactly',np.array_equal(clean.payload,frame.payload))]
-    checks += [check(f'Noisy CB{r+1}: CRC',ok) for r,ok in enumerate(noisy.cb_crc_ok)]
+    if link.metadata['C'] > 1:
+        checks += [check(f'Noisy CB{r+1}: CRC',ok) for r,ok in enumerate(noisy.cb_crc_ok)]
     checks += [check('Noisy: TB CRC',noisy.tb_crc_ok),
                check('Noisy: payload recovered exactly',np.array_equal(noisy.payload,frame.payload))]
     return event(11, 'FINAL CRC AND PAYLOAD CHECKS',
         section('Information blocks after NMS.'),
-        section('Remove filler, check CRC24B, remove CB CRCs and concatenate in order.',
+        section('Remove filler, check CRC24B, remove CB CRCs and concatenate in order.'
+                if link.metadata['C'] > 1 else 'Remove filler; no separate CB CRC or concatenation is required.',
                 f"Retain B={link.metadata['B']} transport bits, check TB CRC and retain A={link.A} payload bits."),
         section(f'First 16 transmitted payload bits: {bits(frame.payload[:16])}',
                 f'First 16 noisy decoded payload bits: {bits(noisy.payload[:16])}',

@@ -7,9 +7,9 @@ if not exist ".venv\Scripts\python.exe" (
     pause
     exit /b 1
 )
-".venv\Scripts\python.exe" run_demo.py demo2 --ebn0 2 --step --trace-check 0 --output results\demo2
+".venv\Scripts\python.exe" run_demo.py demo2 --gui --ebn0 2 --output results\text_demo
 if errorlevel 1 goto failure
-echo Results and English walkthrough: results\demo2.
+echo Results and English walkthrough: results\text_demo.
 pause
 exit /b 0
 :failure

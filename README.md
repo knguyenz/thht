@@ -12,6 +12,8 @@ Python link-level simulation of NR LDPC, LTE Turbo, and uncoded QPSK over AWGN. 
 | `lte_turbo.py` | LTE Turbo encoder and iterative max-log-MAP decoder |
 | `demo2_walkthrough.py` | Present captured Demo 2 state in English |
 | `plotting.py` | Draw BER/BLER for one configuration or a payload/rate sweep |
+| `text_payload.py` | Convert exact UTF-8 messages to payload bits and decode received bytes |
+| `demo2_gui.py` | Interactive text input, actual decoded output, and CRC/error results |
 
 The modules include English comments explaining the key calculations. Payload, code rate, SNR points, and block count remain configurable; plots use the actual run configuration.
 
@@ -32,19 +34,32 @@ The first run includes Numba compilation. Run the experiment before a presentati
 
 ## Demo 2: detailed NR processing
 
-Double-click `RUN_DEMO2.cmd`, then press Enter to advance through the English walkthrough. The demo follows a 10,000-bit payload through CRC, segmentation, LDPC encoding, rate matching, QPSK, AWGN, rate recovery, and layered normalized min-sum decoding.
+Double-click `RUN_DEMO2.cmd` to open the English text input/output window.
 
-For a fast run without Enter prompts:
+1. Edit the input or use **Load sample (10,000 bits)**. The bundled sample is a meaningful paragraph of exactly 1,250 UTF-8 bytes, with no padding.
+2. Choose Eb/N0, then click **Run transmission**.
+3. Compare the actual received text with the original. The output includes the selected BG, Zc, code-block count, iterations, CRC, UTF-8 validity, and payload error count.
+4. Inspect the separate noiseless-verification tab and the saved 11-step walkthrough.
+
+Messages do **not** need to contain exactly 10,000 bits. The code follows the actual UTF-8 byte length, up to 16,384 bytes. For messages below the current encoder's 640-bit minimum, the interface discloses zero padding separately from text bits and LDPC filler. The receiver uses the known message byte count as framing metadata; it does not use the original text to repair errors.
+
+A failed CRC marks the output as unverified. Corrupted UTF-8 is shown with replacement characters, and the raw received bytes are saved. Every GUI run uses a separate folder under `results/text_demo`.
+
+The same pipeline can run from the CLI:
 
 ```powershell
-.\.venv\Scripts\python.exe run_demo.py demo2 --ebn0 2 --output results/demo2_fast
+.\.venv\Scripts\python.exe run_demo.py demo2 --text "HELLO LDPC" --ebn0 2 --output results/message
+.\.venv\Scripts\python.exe run_demo.py demo2 --text-file message.txt --output results/from_file
+.\.venv\Scripts\python.exe run_demo.py demo2 --sample-text --step --trace-check 0 --output results/text_steps
 ```
 
-For the low-SNR example:
+To reproduce the original random 10,000-bit experiment, omit all text/GUI options:
 
 ```powershell
-.\.venv\Scripts\python.exe run_demo.py demo2 --ebn0 -3 --output results/demo2_low
+.\.venv\Scripts\python.exe run_demo.py demo2 --ebn0 2 --output results/original_bits
 ```
+
+Changing the message changes the payload, noise realization, and potentially the NR configuration. Previously reported iteration/error counts describe the original saved experiment and must not be assumed for new text.
 
 ## Full payload and rate sweep
 
