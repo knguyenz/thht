@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 import os
 import queue
+import re
 import threading
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
@@ -24,6 +25,9 @@ class Demo2App:
         self.running = False
         self.last_output = None
         self.last_trace = None
+        self.details_window = None
+        self.details_font_size = 11
+        self.details_step = tk.StringVar(value='All steps')
         root.title('Demo 2 — 5G NR LDPC Text Transmission')
         width = min(1280, root.winfo_screenwidth()-80)
         height = min(900, root.winfo_screenheight()-100)
@@ -75,8 +79,14 @@ class Demo2App:
         self.summary = tk.StringVar(value='No transmission has been run.')
         self.summary_label = ttk.Label(frame,textvariable=self.summary,style='Summary.TLabel',wraplength=1100)
         self.summary_label.grid(row=5,column=0,sticky='w',pady=8)
-        self.log = ScrolledText(frame, height=5, wrap='word', font=('Consolas',9), state='disabled')
-        self.log.grid(row=6,column=0,sticky='ew')
+        log_frame = ttk.Frame(frame)
+        log_frame.grid(row=6,column=0,sticky='ew')
+        log_frame.columnconfigure(0,weight=1)
+        ttk.Label(log_frame,text='STEP-BY-STEP DETAILS').grid(row=0,column=0,sticky='w',pady=(0,4))
+        self.expand_button = ttk.Button(log_frame,text='Expand step details',command=self.expand_step_details)
+        self.expand_button.grid(row=0,column=1,sticky='e',pady=(0,4))
+        self.log = ScrolledText(log_frame, height=5, wrap='word', font=('Consolas',9), state='disabled')
+        self.log.grid(row=1,column=0,columnspan=2,sticky='ew')
         bottom = ttk.Frame(frame)
         bottom.grid(row=7,column=0,sticky='ew',pady=(8,0))
         self.status = tk.StringVar(value='Ready. Short text is accepted; padding is disclosed above.')
@@ -151,6 +161,7 @@ class Demo2App:
         self.open_button.configure(state='disabled')
         for box in self.outputs.values(): self.replace(box,'Running the actual NR link...')
         self.replace(self.log,'Encoding, transmitting, decoding, and verifying. First-run Numba compilation may take longer.')
+        self.refresh_step_details()
         self.status.set('Running. The interface will update when the simulation finishes.')
         self.summary.set('Waiting for measured CRC, syndrome, iteration, and error results...')
         output = self.output_root/datetime.now().strftime('%Y%m%d_%H%M%S_%f')
@@ -179,6 +190,7 @@ class Demo2App:
             self.summary.set('No successful result is claimed.')
             for box in self.outputs.values(): self.replace(box,'No completed output.')
             self.replace(self.log,value)
+            self.refresh_step_details()
             messagebox.showerror('Simulation error',value)
         else:
             self.last_trace = value
@@ -192,6 +204,7 @@ class Demo2App:
                              f"Payload errors: {r['payload_bit_errors']} / {m['A']} | "
                              f"Text match: {'YES' if t['text_match'] else 'NO'} | UTF-8: {'valid' if t['valid_utf8'] else 'INVALID'}")
             self.replace(self.log,(output/'demo2_walkthrough.txt').read_text(encoding='utf-8'))
+            self.refresh_step_details()
             self.status.set('Completed. '+('Verified payload recovery.' if r['tb_crc_ok'] and r['payload_match']
                                           else 'Decoding failed; displayed text is unverified.'))
         self.root.after(100,self.poll)
@@ -199,6 +212,74 @@ class Demo2App:
     def open_results(self):
         if self.last_output is not None:
             os.startfile(self.last_output)
+
+    def expand_step_details(self):
+        """Open one resizable viewer of the actual captured walkthrough."""
+        if self.details_window is not None and self.details_window.winfo_exists():
+            self.details_window.deiconify()
+            self.details_window.lift()
+            return
+        window = tk.Toplevel(self.root)
+        self.details_window = window
+        window.title('Demo 2 — Expanded Step Details')
+        width = min(1200,self.root.winfo_screenwidth()-80)
+        height = min(850,self.root.winfo_screenheight()-100)
+        window.geometry(f'{width}x{height}')
+        window.minsize(760,480)
+        window.columnconfigure(0,weight=1)
+        window.rowconfigure(1,weight=1)
+        tools = ttk.Frame(window,padding=10)
+        tools.grid(row=0,column=0,sticky='ew')
+        tools.columnconfigure(1,weight=1)
+        ttk.Label(tools,text='Show:').grid(row=0,column=0,padx=(0,8))
+        self.details_selector = ttk.Combobox(tools,textvariable=self.details_step,state='readonly')
+        self.details_selector.grid(row=0,column=1,sticky='ew')
+        self.details_selector.bind('<<ComboboxSelected>>',lambda event:self.refresh_step_details())
+        for column,(label,command) in enumerate([
+            ('Previous',lambda:self.move_details_step(-1)),
+            ('Next',lambda:self.move_details_step(1)),
+            ('A−',lambda:self.zoom_details(-1)),
+            ('A+',lambda:self.zoom_details(1))],2):
+            ttk.Button(tools,text=label,command=command,width=9).grid(row=0,column=column,padx=(6,0))
+        self.details_text = ScrolledText(window,wrap='word',font=('Consolas',self.details_font_size),state='disabled')
+        self.details_text.grid(row=1,column=0,sticky='nsew',padx=10,pady=(0,10))
+        ttk.Label(window,text='Read-only actual run data. Select a step or All steps; use A− / A+ to change text size.',
+                  padding=(10,0,10,10)).grid(row=2,column=0,sticky='w')
+        self.refresh_step_details()
+
+    def refresh_step_details(self):
+        if self.details_window is None or not self.details_window.winfo_exists():
+            return
+        choices = ['All steps']
+        if self.last_trace is not None:
+            choices += [f"{s['number']}. {s['title']}" for s in self.last_trace['steps']]
+        self.details_selector.configure(values=choices)
+        selected = self.details_step.get()
+        if selected not in choices:
+            selected = 'All steps'
+            self.details_step.set(selected)
+        content = self.log.get('1.0','end-1c')
+        if not content:
+            content = 'Run a transmission to see all 11 processing steps and the actual measured results.'
+        if selected != 'All steps':
+            number = int(selected.split('.',1)[0])
+            matches = list(re.finditer(r'(?m)^STEP (\d+) — ',content))
+            for i,match in enumerate(matches):
+                if int(match.group(1)) == number:
+                    end = matches[i+1].start() if i+1<len(matches) else len(content)
+                    content = content[match.start():end].rstrip('\n=')
+                    break
+        self.replace(self.details_text,content)
+
+    def move_details_step(self,offset):
+        choices = list(self.details_selector['values'])
+        index = choices.index(self.details_step.get())
+        self.details_step.set(choices[max(0,min(len(choices)-1,index+offset))])
+        self.refresh_step_details()
+
+    def zoom_details(self,offset):
+        self.details_font_size = max(9,min(24,self.details_font_size+offset))
+        self.details_text.configure(font=('Consolas',self.details_font_size))
 
 
 def launch(output_root=None, ebn0=2., seed=20261126):
