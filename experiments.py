@@ -83,7 +83,7 @@ def _case_summary(frame, result, llr, sigma2):
 
 def demo2(output, ebn0=2., seed=20261126, plot=True, *, trace_check=None, presenter=None, text=None):
     """Trace one payload through the NR chain in noiseless and noisy cases."""
-    from demo2_walkthrough import (Presenter, encoder_events, channel_event, recovery_event,
+    from demo2_walkthrough import (Presenter, text_payload_event, encoder_events, channel_event, recovery_event,
                                    decoding_event, decoder_detail, final_event)
     try:
         seed = index(seed)
@@ -117,6 +117,8 @@ def demo2(output, ebn0=2., seed=20261126, plot=True, *, trace_check=None, presen
         steps.append(value)
         presenter.show(value, detail)
     rng = np.random.default_rng(seed)
+    if text_info is not None:
+        show(text_payload_event(text, payload, text_info))
     frame = link.encode(rng.integers(0,2,A) if payload is None else payload)
     for value in encoder_events(link, frame):
         show(value)

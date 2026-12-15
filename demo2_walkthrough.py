@@ -76,6 +76,34 @@ def event(number, title, inputs, operation, outputs, checks):
                 output=outputs, checks=checks)
 
 
+def text_payload_event(text, payload, metadata):
+    """Explain actual UTF-8 framing before CRC without changing payload bits."""
+    raw = text.encode('utf-8')
+    first = text[0]
+    first_bytes = first.encode('utf-8')
+    hex_example = ' '.join(f'{b:02X}' for b in first_bytes)
+    bit_example = ' '.join(f'{b:08b}' for b in first_bytes)
+    recovered = np.packbits(payload[:metadata['text_bits']]).tobytes().decode('utf-8')
+    snippet = repr(text[:100]) + (' ... (preview)' if len(text) > 100 else '')
+    return event(0, 'TEXT TO UTF-8 PAYLOAD BITS',
+        section('Original text: '+snippet, f'Encoding: UTF-8; {len(text)} Unicode characters.'),
+        section('Encode the exact text as UTF-8 bytes; expand each byte to 8 bits (MSB first).',
+                f'Example: {first!r} → UTF-8 hex {hex_example} → bits {bit_example}.',
+                f"Add {metadata['padding_bits']} zero padding bits to meet the 640-bit minimum."
+                if metadata['padding_bits'] else 'No application padding is needed.',
+                'Message byte count is known framing metadata; application padding is not LDPC filler.'),
+        section(f"UTF-8 bytes: {metadata['text_bytes']}; text bits: {metadata['text_bits']}.",
+                f"Application padding: {metadata['padding_bits']} bits; NR payload: {len(payload)} bits.",
+                f'First 16 bytes (hex): {" ".join(f"{b:02X}" for b in raw[:16])}',
+                f'First 32 payload bits: {bits(payload[:32])}',
+                text_bytes=metadata['text_bytes'], text_bits=metadata['text_bits'],
+                padding_bits=metadata['padding_bits'], payload_bits=len(payload),
+                first_utf8_bytes=list(raw[:16]), payload_head_bits=payload[:32].tolist()),
+        [check('Convert input payload bits back to UTF-8 text: exact match', recovered == text),
+         check('Application padding positions contain only zero',
+               bool(np.all(payload[metadata['text_bits']:] == 0)))])
+
+
 def encoder_events(link, frame):
     """Build transmitter explanations from actual vectors and metadata."""
     m = link.metadata

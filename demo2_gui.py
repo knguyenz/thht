@@ -260,7 +260,7 @@ class Demo2App:
             self.details_step.set(selected)
         content = self.log.get('1.0','end-1c')
         if not content:
-            content = 'Run a transmission to see all 11 processing steps and the actual measured results.'
+            content = 'Run a transmission to see text conversion (Step 0), NR Steps 1–11, and actual measured results.'
         if selected != 'All steps':
             number = int(selected.split('.',1)[0])
             matches = list(re.finditer(r'(?m)^STEP (\d+) — ',content))

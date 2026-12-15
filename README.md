@@ -39,7 +39,7 @@ Double-click `RUN_DEMO2.cmd` to open the English text input/output window.
 1. Edit the input or use **Load sample (10,000 bits)**. The bundled sample is a meaningful paragraph of exactly 1,250 UTF-8 bytes, with no padding.
 2. Choose Eb/N0, then click **Run transmission**.
 3. Compare the actual received text with the original. The output includes the selected BG, Zc, code-block count, iterations, CRC, UTF-8 validity, and payload error count.
-4. Inspect the separate noiseless-verification tab. Click **Expand step details** above the log to open a resizable viewer, select **All steps** or an individual step, navigate with **Previous / Next**, and adjust text size with **A- / A+**. The viewer refreshes after each run.
+4. Inspect the separate noiseless-verification tab. Click **Expand step details** above the log to open a resizable viewer, select **All steps** or an individual step, navigate with **Previous / Next**, and adjust text size with **A- / A+**. Text runs include **Step 0: Text to UTF-8 payload bits**, followed by the existing NR **Steps 1-11**. Step 0 reports the actual byte/bit counts, any application padding, an example byte-to-bit conversion, and an input round-trip check. The viewer refreshes after each run.
 
 Messages do **not** need to contain exactly 10,000 bits. The code follows the actual UTF-8 byte length, up to 16,384 bytes. For messages below the current encoder's 640-bit minimum, the interface discloses zero padding separately from text bits and LDPC filler. The receiver uses the known message byte count as framing metadata; it does not use the original text to repair errors.
 

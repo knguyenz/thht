@@ -34,10 +34,13 @@ the noiseless check. Read the CRC, payload error count, text match, UTF-8 validi
 BG, code-block count, Zc, and iterations. A CRC failure means unverified text.
 Invalid UTF-8 bytes are visibly replaced; raw received bytes are also saved.
 Click Expand step details above the log for a larger, resizable viewer.
-Select All steps or one of the 11 steps, use Previous / Next to navigate,
+Select All steps or a step numbered 0 through 11, use Previous / Next to navigate,
 and A- / A+ to resize the text. The viewer displays actual captured results
 and refreshes after a new transmission; it does not pause the numerical decoder.
-Open saved results for the complete 11-step log, JSON, NPZ, CSV, and plots.
+Text mode adds Step 0: UTF-8 encoding, byte-to-bit conversion, application
+padding counts, and an input round-trip check. The existing NR Steps 1-11
+retain their numbering. Original random-bit mode still has Steps 1-11 only.
+Open saved results for the complete walkthrough, JSON, NPZ, CSV, and plots.
 Each GUI run creates a timestamped folder under results/text_demo.
 
 Input length is flexible, not locked to 10000 bits. English ASCII characters
